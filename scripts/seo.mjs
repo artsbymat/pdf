@@ -1,4 +1,7 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { join, relative } from 'node:path'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { home, tools } from '../src/tools.ts'
 
 const dist = new URL('../dist/', import.meta.url)
@@ -10,7 +13,7 @@ if (
   (origin.protocol !== 'https:' || origin.href !== origin.origin + '/')
 )
   throw new Error('SITE_ORIGIN harus berupa origin HTTPS tanpa path.')
-const base = '/pdf/'
+const base = '/'
 
 const escape = (value) =>
   value.replace(
@@ -90,3 +93,36 @@ if (origin) {
       '\n</urlset>\n',
   )
 }
+
+const worker = new URL('engine-cache.js', dist)
+const source = await readFile(
+  new URL('../public/engine-cache.js', import.meta.url),
+  'utf8',
+)
+const assets = (await readdir(dist, { recursive: true, withFileTypes: true }))
+  .filter(
+    (file) =>
+      file.isFile() && !['engine-cache.js', 'sitemap.xml'].includes(file.name),
+  )
+  .map((file) =>
+    relative(fileURLToPath(dist), join(file.parentPath, file.name)).replaceAll(
+      '\\',
+      '/',
+    ),
+  )
+  .sort()
+const hash = createHash('sha256').update(source)
+for (const path of assets)
+  hash.update(path).update(await readFile(new URL(path, dist)))
+await writeFile(
+  worker,
+  source
+    .replace(
+      'const appAssets = []',
+      'const appAssets = ' + JSON.stringify(assets),
+    )
+    .replace(
+      "'sela-pdf-app-dev'",
+      JSON.stringify('sela-pdf-app-' + hash.digest('hex').slice(0, 16)),
+    ),
+)

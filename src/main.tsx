@@ -1,7 +1,7 @@
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Button } from '@/components/ui/button'
-import { prepare } from './engine'
+import { prepare, registerEngineCache } from './engine'
 import { Workspace } from './workspace'
 import { home, tools } from './tools'
 import './styles.css'
@@ -188,3 +188,9 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  void registerEngineCache().catch(() => {
+    // Engine preparation reports registration errors when the user retries.
+  })
+}

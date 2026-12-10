@@ -1,10 +1,13 @@
 const base = import.meta.env.BASE_URL
-export async function prepare() {
+export function registerEngineCache() {
   if (!('serviceWorker' in navigator))
     throw Error('Gunakan HTTPS atau localhost untuk mengunduh mesin PDF.')
-  await navigator.serviceWorker.register(base + 'engine-cache.js', {
+  return navigator.serviceWorker.register(base + 'engine-cache.js', {
     scope: base,
   })
+}
+export async function prepare() {
+  await registerEngineCache()
   await navigator.serviceWorker.ready
   if (!navigator.serviceWorker.controller)
     await new Promise<void>((resolve) => {

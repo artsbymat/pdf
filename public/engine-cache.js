@@ -1,11 +1,59 @@
 // Keep the versioned MuPDF distribution on-device between worker sessions.
 const prefix = new URL('engine/1.26.4/', self.registration.scope).href
-self.addEventListener('install', () => self.skipWaiting())
-self.addEventListener('activate', (event) =>
-  event.waitUntil(self.clients.claim()),
-)
+// The production build fills this list with the static application assets.
+const appAssets = []
+const appCache = 'sela-pdf-app-dev'
+const scope = new URL(self.registration.scope)
+self.addEventListener('install', (event) => {
+  if (appAssets.length) {
+    event.waitUntil(
+      caches
+        .open(appCache)
+        .then((cache) =>
+          cache.addAll(appAssets.map((path) => new URL(path, scope).href)),
+        ),
+    )
+  }
+})
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      if (appAssets.length) {
+        const names = await caches.keys()
+        await Promise.all(
+          names
+            .filter(
+              (name) => name.startsWith('sela-pdf-app-') && name !== appCache,
+            )
+            .map((name) => caches.delete(name)),
+        )
+      }
+      await self.clients.claim()
+    })(),
+  )
+})
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
+  const url = new URL(event.request.url)
+  if (url.origin === scope.origin && url.pathname.startsWith(scope.pathname)) {
+    const path = url.pathname.slice(scope.pathname.length)
+    const asset =
+      event.request.mode === 'navigate' && !path.endsWith('.html')
+        ? (path ? path.replace(/\/?$/, '/') : '') + 'index.html'
+        : path
+    if (appAssets.includes(asset)) {
+      event.respondWith(
+        caches
+          .open(appCache)
+          .then(
+            async (cache) =>
+              (await cache.match(new URL(asset, scope).href)) ??
+              fetch(event.request),
+          ),
+      )
+      return
+    }
+  }
   const workers = new URL('assets/', self.registration.scope).href
   if (
     event.request.url.startsWith(workers) &&
